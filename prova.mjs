@@ -19,7 +19,7 @@ const MIDES = [320, 360, 390, 768, 1280];
 // Per provar només unes parts (la prova sencera triga uns 25 minuts):
 //   node prova.mjs cares fons
 // Les parts: retall, tampo, arregla, amplia, esborra, ratllades, cares, fons,
-// sd, allarga, antiga, auto, baixades, enganxa, color, cloudflare, soroll, paper, extres, continua, app, revisio, visites. La portada i el bàsic de
+// sd, allarga, ampliacares, prof, antiga, auto, baixades, enganxa, color, cloudflare, soroll, paper, extres, continua, app, revisio, visites. La portada i el bàsic de
 // la Cambra Fosca es proven sempre. Abans de desar un canvi, la sencera.
 const NOMES = process.argv.slice(2);
 const vol = n => !NOMES.length || NOMES.includes(n);
@@ -297,7 +297,7 @@ console.log(`${desat ? '✓' : '✗'} desar: ${desat ? desat.suggestedFilename()
     modes: document.querySelectorAll('[id^="iaMode-"]').length,
     altres: document.querySelectorAll('[id^="fonsMode-"]').length }));
   let e = await est();
-  if (e.targetes.join() !== 'antiga,ratllades,nitida,esborra,cares,color,fons,amp') problemes.push('les targetes de la IA no són les set, per ordre: ' + e.targetes);
+  if (e.targetes.join() !== 'antiga,ratllades,nitida,esborra,cares,color,fons,prof,amp') problemes.push('les targetes de la IA no són les nou, per ordre: ' + e.targetes);
   if (e.modes !== 2 || e.altres) problemes.push(`no hi ha un sol «On ho fas» per a totes les IA (${e.modes} botons de mode, ${e.altres} del fons)`);
   await p.click('#iaCap-cares'); e = await est();
   if (e.oberts.join() !== 'cares') problemes.push('obrint «Cares» no queda oberta només aquesta: ' + e.oberts);
@@ -329,7 +329,7 @@ console.log(`${desat ? '✓' : '✗'} desar: ${desat ? desat.suggestedFilename()
   await p.click('#iaCap-cares');
   await p.setViewportSize({ width: 1280, height: 800 }); await p.waitForTimeout(200);
   await p.click('#tab-adj');
-  console.log(`${problemes.length > abansIA ? '✗' : '✓'} els menús: les set IA a la pestanya ✦ IA (una targeta oberta, un sol «On ho fas»), Endreça al Retalla, i a 320 px`);
+  console.log(`${problemes.length > abansIA ? '✗' : '✓'} els menús: les nou IA a la pestanya ✦ IA (una targeta oberta, un sol «On ho fas»), Endreça al Retalla, i a 320 px`);
 }
 }
 await p.close();
@@ -598,7 +598,7 @@ if (vol('arregla')) {
   // aquelles peces van al processador i tornen, i amb gràfica i tot va lent.
   // El model lleuger en tenia 33 de PRelu. (La llista de les que sí que sap fer
   // és a docs/webgpu-operators.md del paquet onnxruntime-web.)
-  for (const m of ['realesr-general-x4v3-v2', 'realesrgan-x4plus', 'migan-512', 'u2netp', 'birefnet-512-q8', 'ratllades', 'cares-troba']) {
+  for (const m of ['realesr-general-x4v3-v2', 'nomos-webphoto-x4', 'migan-512', 'u2netp', 'birefnet-512-q8', 'ratllades', 'cares-troba']) {
     const f = join(AQUI, 'ia/models', m + '.onnx');
     // els grossos van en trossos (.onnx.1, .onnx.2...): s'ajunten
     const bytes = existsSync(f) ? readFileSync(f) : Buffer.concat([1, 2, 3, 4].map(n => f + '.' + n).filter(existsSync).map(t => readFileSync(t)));
@@ -1344,6 +1344,150 @@ if (vol('arregla')) {
     await p.close();
   }
 
+  // en ampliar, arreglar també les cares que quedin toves (de partida, sí)
+  if (vol('ampliacares')) {
+    const abansAC = problemes.length;
+    const q = await navegador.newPage({ viewport: { width: 1280, height: 800 } });
+    vigila(q, 'ampliacares');
+    const dem = [];
+    q.on('request', r => { const m = r.url().match(/(codeformer-q8|cares-troba)[^/]*$/); if (m) dem.push(m[1]); });
+    await q.goto(BASE);
+    await q.waitForTimeout(1500);
+    // una foto sense cares (un paisatge) i una amb una cara borrosa, petites
+    const fes = cara => q.evaluate(cara => {
+      const c = document.createElement('canvas'); c.width = 360; c.height = 240; const x = c.getContext('2d');
+      x.fillStyle = '#788ca0'; x.fillRect(0, 0, 360, 240); x.fillStyle = '#5a7a4a'; x.fillRect(0, 190, 360, 50);
+      if (cara) {
+        x.filter = 'blur(1.5px)';
+        const el = (cx, cy, rx, ry, col) => { x.fillStyle = col; x.beginPath(); x.ellipse(cx, cy, rx, ry, 0, 0, 7); x.fill(); };
+        el(120, 97, 50, 67, '#462d1e'); el(75, 110, 7, 15, '#d7aa8c'); el(165, 110, 7, 15, '#d7aa8c');
+        el(120, 110, 40, 60, '#e1b496');
+        for (const ex of [100, 140]) {
+          el(ex, 103, 11, 6, '#fafafa'); el(ex, 103, 4.5, 4.5, '#463228'); el(ex, 103, 2, 2, '#0a0a0a');
+          x.strokeStyle = '#3c281e'; x.lineWidth = 3; x.beginPath(); x.moveTo(ex - 12, 90); x.lineTo(ex + 11, 88); x.stroke();
+        }
+        x.fillStyle = '#cd9b7d'; x.beginPath(); x.moveTo(120, 107); x.lineTo(112, 132); x.lineTo(128, 132); x.fill();
+        el(120, 147, 17, 5, '#aa4646');
+        x.fillStyle = '#e1b496'; x.fillRect(90, 167, 60, 73); x.fillStyle = '#283c64'; x.fillRect(60, 200, 120, 40);
+        x.filter = 'none';
+      } else { x.fillStyle = '#c8a050'; x.fillRect(240, 40, 70, 70); x.fillStyle = '#3a5a2a'; x.beginPath(); x.moveTo(20, 190); x.lineTo(110, 90); x.lineTo(200, 190); x.fill(); }
+      return c.toDataURL('image/png');
+    }, cara);
+    const obre = async (dades, nom) => { await q.setInputFiles('#file', { name: nom, mimeType: 'image/png', buffer: Buffer.from(dades.split(',')[1], 'base64') }); await q.waitForTimeout(600); };
+    const historial = () => q.locator('.hitem span').allInnerTexts();
+    // espera que s'acabi tot: l'ampliació i, si n'hi ha, les cares (el vel s'amaga entre una cosa i l'altra)
+    const acaba = async () => {
+      let quiet = 0;
+      for (let t = 0; t < 1200 && quiet < 8; t++) { await q.waitForTimeout(250); quiet = (await q.evaluate(() => document.querySelector('#vel').hidden)) ? quiet + 1 : 0; }
+    };
+    const amplia = async () => { await obreTargeta(q, 'amp'); await q.click('#iaMode-mobil'); await q.click('#iaF-2'); await q.click('#iaGo'); await acaba(); };
+    // sense cares: només s'amplia, i només es baixa la IA que les busca
+    await obre(await fes(false), 'paisatge.png');
+    await obreTargeta(q, 'amp');
+    if (await q.locator('#iaAmpCares').getAttribute('aria-pressed') !== 'true') problemes.push('en ampliar, «Arregla també les cares» no és marcat de partida');
+    if (!/cera/.test(await q.locator('#pane-amp').innerText())) problemes.push('l\'Amplia no explica per què arregla també les cares');
+    await amplia();
+    let h = await historial();
+    if (h.slice(-1)[0] !== 'Amplia ×2 · model lleuger' || h.some(t => t.startsWith('Arregla les cares'))) problemes.push('ampliant una foto sense cares, l\'historial no és només l\'ampliació: ' + h.join(' · '));
+    if (dem.includes('codeformer-q8') || !dem.includes('cares-troba')) problemes.push('ampliant una foto sense cares, s\'ha baixat el que no calia (o no s\'han buscat): ' + dem.join(', '));
+    // amb una cara borrosa: s'amplia i després s'arregla la cara
+    const ambCara = await fes(true);
+    await obre(ambCara, 'cara.png');
+    await amplia();
+    h = await historial();
+    if (h.slice(-2).join(' | ') !== 'Amplia ×2 · model lleuger | Arregla les cares (1 · CodeFormer)') problemes.push('ampliant una foto amb una cara borrosa, no s\'arregla la cara després: ' + h.join(' · '));
+    if (await q.locator('#stDims').innerText() !== '720 × 480 px') problemes.push('ampliant amb cares, la foto no fa el doble: ' + await q.locator('#stDims').innerText());
+    await obreTargeta(q, 'amp');
+    if (!/arreglat la cara/.test(await q.locator('#iaFet').innerText().catch(() => ''))) problemes.push('el «✓ Feta» de l\'ampliació no diu que també s\'ha arreglat la cara: ' + await q.locator('#iaFet').innerText().catch(() => '(no hi és)'));
+    // desmarcant-ho, només s'amplia
+    await obre(ambCara, 'cara.png');
+    await obreTargeta(q, 'amp'); await q.click('#iaAmpCares');
+    if (await q.locator('#iaAmpCares').getAttribute('aria-pressed') !== 'false') problemes.push('«Arregla també les cares» no es desmarca');
+    await amplia();
+    h = await historial();
+    if (h.slice(-1)[0] !== 'Amplia ×2 · model lleuger' || h.filter(t => t.startsWith('Arregla les cares')).length) problemes.push('amb «Arregla també les cares» desmarcat, s\'han arreglat igualment: ' + h.join(' · '));
+    console.log(`${problemes.length > abansAC ? '✗' : '✓'} ampliar i arreglar les cares: sense cares només amplia (i no baixa CodeFormer), amb una cara borrosa l'arregla després i ho diu, i desmarcat no`);
+    await q.close();
+  }
+
+  // desenfocar per distància (Depth Anything): un terra d'escacs en perspectiva sota el cel
+  if (vol('prof')) {
+    const abansP = problemes.length;
+    const p = await navegador.newPage({ viewport: { width: 1280, height: 900 } });
+    vigila(p, 'prof');
+    let baixadesP = 0;
+    p.on('request', r => { if (/profunditat-q8\.onnx/.test(r.url())) baixadesP++; });
+    await p.goto(BASE);
+    await p.waitForTimeout(1500);
+    const dades = await p.evaluate(() => {
+      const W = 720, H = 480, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+      for (let y = 0; y < 200; y++) { x.fillStyle = `rgb(${80 + y / 2},${140 + y / 3},220)`; x.fillRect(0, y, W, 1); }
+      const hz = 200, vx = 360;
+      for (let j = 0; j < 40; j++) {
+        const z0 = 1 + j * 0.5, z1 = z0 + 0.5, y0 = hz + (H - hz) / z0, y1 = hz + (H - hz) / z1;
+        for (let i = -30; i < 30; i++) {
+          x.fillStyle = (i + j) % 2 ? '#c8beaa' : '#463c32';
+          x.beginPath(); x.moveTo(vx + i * 60 / z0, y0); x.lineTo(vx + (i + 1) * 60 / z0, y0); x.lineTo(vx + (i + 1) * 60 / z1, y1); x.lineTo(vx + i * 60 / z1, y1); x.fill();
+        }
+      }
+      return c.toDataURL('image/png');
+    });
+    await p.setInputFiles('#file', { name: 'escacs.png', mimeType: 'image/png', buffer: Buffer.from(dades.split(',')[1], 'base64') });
+    await p.waitForTimeout(800);
+    // com de nítid és un tros (quant canvia d'un punt al del costat), comparat amb l'original
+    const nitid = r => p.evaluate(async ([r, orig]) => {
+      const i = new Image(); await new Promise(ok => { i.onload = ok; i.src = orig; });
+      const c = document.createElement('canvas'); c.width = 720; c.height = 480; const x = c.getContext('2d'); x.drawImage(i, 0, 0);
+      const o = x.getImageData(r[0], r[1], r[2], r[3]).data, d = document.querySelector('#view').getContext('2d').getImageData(r[0], r[1], r[2], r[3]).data;
+      // (al quadrat: sumant-los tal com són, una vora gran i neta desenfocada suma igual, només repartit)
+      const g = a => { let s = 0; for (let k = 0; k < a.length - 4; k += 4) if ((k / 4) % r[2] < r[2] - 1) { const d1 = a[k + 4] - a[k], d2 = a[k + 5] - a[k + 1]; s += d1 * d1 + d2 * d2; } return s; };
+      return g(d) / g(o);
+    }, [r, dades]);
+    const aprop = [100, 430, 520, 45], lluny = [100, 222, 520, 25];      // el terra de sota i el de prop de l'horitzó
+    await obreTargeta(p, 'prof');
+    if (await p.locator('#profCtl').isVisible()) problemes.push('abans de calcular les distàncies ja surten els controls del desenfocament');
+    if (!/MB/.test(await p.locator('#profInfo').innerText())) problemes.push('el desenfocament no diu quant es baixa la primera vegada');
+    await p.click('#profGo');
+    await p.waitForFunction(() => document.querySelector('#vel').hidden && !document.querySelector('#profCtl').hidden, null, { timeout: 600000 });
+    if (baixadesP !== 1) problemes.push(`la IA de les distàncies s'havia de baixar una vegada, i s'ha baixat ${baixadesP}`);
+    if (await p.evaluate(() => document.documentElement.dataset.iaVives) !== 'prof') problemes.push('després de les distàncies, a la memòria hi ha altres IA: ' + await p.evaluate(() => document.documentElement.dataset.iaVives));
+    if (!(await p.evaluate(() => document.querySelector('#profVista').width))) problemes.push('després de calcular les distàncies no surt la vista prèvia');
+    // de partida enfoca el davant: el terra de sota queda nítid i el de lluny es desenfoca
+    await p.click('#profAplica'); await p.waitForTimeout(500);
+    const a1 = await nitid(aprop), l1 = await nitid(lluny);
+    if (!(a1 > 0.85 && l1 < 0.6)) problemes.push(`de partida, el davant no queda nítid i el fons desenfocat (nitidesa del davant ${a1.toFixed(2)}, del fons ${l1.toFixed(2)})`);
+    if (!(await p.locator('.hitem span').allInnerTexts()).includes('Desenfoca per distància')) problemes.push('desenfocar per distància no surt a l\'historial');
+    await p.click('#btnUndo'); await p.waitForTimeout(400);
+    if ((await nitid(lluny)) < 0.99) problemes.push('desfer no torna la foto sense desenfocar');
+    // desfent, la foto ha canviat: cal tornar a calcular (el mapa és d'una altra foto)
+    if (await p.locator('#profCtl').isVisible()) problemes.push('després de desfer, encara surten els controls amb el mapa d\'abans');
+    await p.click('#profGo');
+    await p.waitForFunction(() => document.querySelector('#vel').hidden && !document.querySelector('#profCtl').hidden, null, { timeout: 600000 });
+    if (baixadesP !== 1) problemes.push('la segona vegada, la IA de les distàncies es torna a baixar');
+    // tocant lluny (a prop de l'horitzó) i «Lluny i a prop»: el fons nítid i el davant desenfocat
+    const v = await p.locator('#profVista').boundingBox();
+    await p.mouse.click(v.x + v.width * 0.5, v.y + v.height * 0.49); await p.waitForTimeout(400);
+    await p.click('#profC-tots'); await p.waitForTimeout(400);
+    await p.click('#profAplica'); await p.waitForTimeout(500);
+    const a2 = await nitid(aprop), l2 = await nitid(lluny);
+    if (!(l2 > a2 + 0.15 && a2 < 0.6)) problemes.push(`enfocant lluny amb «Lluny i a prop», no queda nítid el fons i desenfocat el davant (nitidesa del davant ${a2.toFixed(2)}, del fons ${l2.toFixed(2)})`);
+    await p.click('#btnUndo'); await p.waitForTimeout(400);
+    // «Quant»: amb el màxim es desenfoca més que amb el mínim
+    await p.click('#profGo');
+    await p.waitForFunction(() => document.querySelector('#vel').hidden && !document.querySelector('#profCtl').hidden, null, { timeout: 600000 });
+    await p.click('#profC-lluny');
+    const quant = async v => { await p.evaluate(v => { const r = document.querySelector('#profQuant'); r.value = v; r.dispatchEvent(new Event('input')); }, v); await p.click('#profAplica'); await p.waitForTimeout(500); const n = await nitid([100, 290, 520, 30]); await p.click('#btnUndo'); await p.waitForTimeout(300); await p.click('#profGo'); await p.waitForFunction(() => document.querySelector('#vel').hidden && !document.querySelector('#profCtl').hidden, null, { timeout: 600000 }); return n; };
+    const poc = await quant(10), molt = await quant(100);
+    // (a mitja distància, on el desenfocament no és del tot)
+    if (!(molt < poc * 0.6)) problemes.push(`«Quant» al màxim no desenfoca més que al mínim (${molt.toFixed(3)} contra ${poc.toFixed(3)})`);
+    // a 320 px, la targeta hi cap
+    await p.setViewportSize({ width: 320, height: 700 }); await p.waitForTimeout(300);
+    { const r = await p.evaluate(() => { const c = document.querySelector('#iaCos-prof'); return c.scrollWidth - c.clientWidth; });
+      if (r > 1) problemes.push(`a 320 px, la targeta del desenfocament no hi cap (en sobren ${r} px)`); }
+    console.log(`${problemes.length > abansP ? '✗' : '✓'} desenfocar per distància: calcula les distàncies (una baixada), de partida el davant nítid (${a1.toFixed(2)}) i el fons desenfocat (${l1.toFixed(2)}), enfocant lluny al revés (${l2.toFixed(2)} i ${a2.toFixed(2)}), «Quant», desfer i a 320 px`);
+    await p.close();
+  }
+
   if (vol('ratllades')) {
     const abansR = problemes.length;
     const q = await navegador.newPage({ viewport: { width: 1280, height: 800 } });
@@ -1943,6 +2087,8 @@ if (vol('arregla')) {
     await espera();
     const p1 = await pla(), h1 = await hist();
     if (p1 !== 'ratllades,soroll,cares,llum,amplia') problemes.push('a la foto vella, «Arregla-la» no planeja ratllades, soroll, cares, llum i fer-la més gran: ' + p1);
+    // (en ampliar, les cares no s'arreglen una altra vegada: ja s'ha fet abans)
+    if (h1.filter(t => t.startsWith('Arregla les cares')).length !== 1) problemes.push('a la foto vella, «Arregla-la» arregla les cares més d\'una vegada: ' + h1.join(' · '));
     for (const [pas, txt] of [['ratllades', 'Esborra les ratllades (IA)'], ['soroll', 'Treu el soroll'], ['cares', 'Arregla les cares (1 · CodeFormer)'], ['amplia', 'Amplia ×2']])
       if (!h1.some(t => t.startsWith(txt))) problemes.push(`a la foto vella, «Arregla-la» no ha fet «${pas}»: ` + h1.join(' · '));
     if (await q.locator('#stDims').innerText() !== '1440 × 960 px') problemes.push('a la foto vella de 720 punts, no l\'ha feta el doble de gran: ' + await q.locator('#stDims').innerText());

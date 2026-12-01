@@ -19,7 +19,7 @@ són les IA de La Cambra Fosca: el motor és a la carpeta `ia/` i els models, a
 
 | Fitxer | Nom a la web | Què fa | Any |
 |---|---|---|---|
-| `cambra-fosca.html` | La Cambra Fosca | Retoca, arregla (també les cares, encara que estiguin molt malmeses), treu el soroll, posa color, esborra coses (i, a l'ordinador, les reconstrueix amb Stable Diffusion), treu el fons, redreça fotos de paper, enganxa una imatge sobre una altra, allarga la foto pels costats i amplia fotografies | 2026 |
+| `cambra-fosca.html` | La Cambra Fosca | Retoca, arregla (també les cares, encara que estiguin molt malmeses), treu el soroll, posa color, esborra coses (i, a l'ordinador, les reconstrueix amb Stable Diffusion), treu el fons, redreça fotos de paper, enganxa una imatge sobre una altra, allarga la foto pels costats, desenfoca per distància com una càmera i amplia fotografies | 2026 |
 | `revisio.html` | La Revisió | Repassa la seguretat d'un mòbil Android | 2026 |
 
 ## Estructura
@@ -279,8 +279,8 @@ jocs): 10 GB gratis, i les baixades no es paguen mai.
   "name":"MODELS","bucket_name":"eines-models"}]}`) i el fitxer.
 - **Què costa**: res mentre no es passi de 10 GB d'espai, 10 milions de
   lectures al mes a R2 i 100.000 peticions al dia al Worker. Ara hi ha uns
-  2,1 GB (Stable Diffusion en fa 947 MB; l'IS-Net, que ja no es fa servir,
-  encara hi és: 86 MB).
+  2,2 GB (Stable Diffusion en fa 947 MB; l'IS-Net i el RealESRGAN_x4plus,
+  que ja no es fan servir, encara hi són: 86 i 67 MB).
 
 ## La Cambra Fosca: que no es perdi la feina
 
@@ -537,8 +537,9 @@ què («No li calia treure el soroll (no en té gaire)»).
   només quan calgui): la llista és a dalt de tot, «Com s'afegeix una IA».
   Ara **no** hi entren, a posta: esborrar coses i tocar l'objecte (s'ha de
   dir què es vol treure), el fons (és un canvi, no un arreglo), redreçar la
-  foto de paper (cal marcar les cantonades), enganxar una imatge i allargar
-  la foto pels costats (s'ha de dir quant). **Stable
+  foto de paper (cal marcar les cantonades), enganxar una imatge, allargar
+  la foto pels costats (s'ha de dir quant) i desenfocar per distància (és un
+  efecte, i s'ha de dir on enfoca). **Stable
   Diffusion tampoc**: encara que estigui triat a «Esborra coses», les
   ratllades d'«Arregla-la» s'esborren amb MI-GAN o LaMa (`corrPassos` posa
   `IA.treu.quin` a 'normal' mentre dura i després el torna com era).
@@ -591,7 +592,7 @@ Mida · Historial**:
   totes (`IA.mode`), i una **targeta** per a cada IA, per l'ordre en què
   s'arregla una foto vella (`TARGETES`): Arregla-la tota (decideix sola
   els passos), Ratllades i taques, Soroll i borrós,
-  Esborra coses, Cares, Color, Fons i Amplia. **Només una d'oberta** (`IA.targeta`), que al mòbil
+  Esborra coses, Cares, Color, Fons, Desenfoca per distància i Amplia. **Només una d'oberta** (`IA.targeta`), que al mòbil
   no s'hagi de baixar tant; tocant-la oberta, es tanca. El Fons i l'Amplia
   es pinten dins de la seva targeta (`#pane-fons`, `#pane-amp`, que ara són
   dins), i diuen amb quin mode van.
@@ -814,9 +815,48 @@ ONNX Runtime Web. La foto no surt de l'aparell.
 | Mode | Model | Pes | Màxim del resultat |
 |---|---|---|---|
 | Mòbil | `realesr-general-x4v3-v2` (lleuger) | 4,9 MB | 16 megapíxels |
-| Ordinador | `realesrgan-x4plus` (gran) | 67 MB | 64 megapíxels |
+| Ordinador | `nomos-webphoto-x4` (gran, 4xNomosWebPhoto) | 64 MB | 64 megapíxels |
 
 De partida es tria el mode pel tipus de pantalla, però es pot canviar.
+
+**Al mode Ordinador, des del desembre del 2026, 4xNomosWebPhoto** (Philip
+Hofmann, CC BY 4.0) en lloc del RealESRGAN_x4plus. L'usuari va demanar «una
+IA que ampliï amb més qualitat». És la mateixa xarxa (RRDBNet, 23 blocs, 16,7
+milions de números), o sigui que **va igual de ràpida i fa servir el mateix
+codi**, però entrenada per a fotos de debò (JPEG, borroses, amb soroll).
+
+- **Com es va triar**: es van comparar set ampliadors amb les 24 fotos Kodak,
+  espatllades de dues maneres (petites i comprimides com les de web, i amb
+  soroll com les velles) i tornades a ampliar. WebPhoto és el més nítid
+  (vores, finestres, plomes) i amb soroll no s'inventa textures; Nomos2 i
+  RealPLKSR convertien el soroll en textura; MoSR sortia a quadrets; DAT2
+  és més natural però va 3,7 vegades més lent (a l'ordinador de l'usuari, de
+  13 minuts a quasi una hora). **La PSNR (quant s'assembla cada punt) és més
+  baixa als nous**: premia les imatges toves, i per això es va triar mirant
+  les imatges.
+- **Al mòbil es queda el d'abans**: els candidats petits per a fotos
+  (LSDIRCompact, SPAN) només són a Google Drive, que des d'aquí no s'hi
+  arriba.
+- `ia/conversio/fes_webphoto.py` el munta amb el mateix constructor que
+  l'altre (els pesos porten els noms de l'ESRGAN antic i se'ls canvia el nom)
+  i el compara amb l'ONNX del mateix autor: retallant tots dos entre 0 i 1,
+  idèntics. En obrir-se, l'app esborra de la memòria del navegador el
+  RealESRGAN_x4plus (`miraBaixats`).
+- La llicència demana dir-ne l'autor: la targeta de l'Amplia el diu, i
+  `ia/models/LICENSE-WEBPHOTO`.
+
+**«✦ Arregla també les cares»** (`IA.ampliaCares`, de partida sí, a la
+targeta de l'Amplia). En ampliar, les cares sovint queden com de cera.
+Després d'ampliar, es busquen (`arreglaCares({despresAmplia:true})`) i
+s'arreglen amb la IA de la targeta Cares les que **a la foto d'abans d'ampliar
+eren petites** (menys de 100 punts entre els ulls: l'ampliació se les ha hagut
+d'inventar) o han quedat toves (`caraCal`). Al principi es mirava només la
+foto ja ampliada, com fa «Arregla-la», i una cara petita i borrosa, un cop
+ampliada, semblava grossa i nítida i no s'arreglava mai (la prova ho va
+trobar). Si no hi ha cap cara, no es diu res i no es baixa la IA grossa
+(només la que les busca, 1,6 MB). Són dos passos a l'historial, i el «✓ Feta»
+ho diu. **Dins d'«Arregla-la» no es fa** (`IA.cadena`): allà les cares ja
+s'han arreglat en un pas d'abans.
 
 **Per què és l'excepció a «un sol fitxer».** El motor (15 o 29 MB) i els
 models (5 o 67 MB) no poden anar dins de l'HTML: el farien inservible per a
@@ -1234,6 +1274,46 @@ Diffusion, va triar això. És a la pestanya **Mida**, a sota de tot:
   continua la paret de maons, el mur de ferro amb les lletres i el terra,
   sense que es vegi on comença.
 
+## La Cambra Fosca: desenfocar per distància
+
+L'usuari ho va triar d'una llista: el «difuminat» de la targeta Fons ho
+difumina tot igual i només va bé si hi ha algú al davant. La targeta
+**Desenfoca per distància** fa servir una IA que diu de cada punt si és a
+prop o lluny, i desenfoca més el que és més lluny, com una càmera bona.
+
+- **Depth Anything V2 Small** (Apache 2.0, la versió petita; la Base i la
+  Large són només per a ús no comercial), amb els pesos en 8 bits (24 MB,
+  `fes_profunditat.py`). Es comprova que els pesos són els oficials
+  (la conversió junta q, k i v de l'atenció, i la comparació ho té en compte).
+  Mira la foto a 518 punts (Mòbil) o 770 (Ordinador), múltiples de 14:
+  menys d'un segon al processador. Tots dos modes, el mateix model.
+- **Com es fa servir**: «✦ Calcula les distàncies» (una vegada per foto;
+  `IA.prof.mapa`, de 0 lluny a 1 a prop, que val mentre la foto és aquella:
+  `profVal`, `clauProf`), i surt una **vista prèvia** a la targeta: **tocant-la
+  es tria on enfoca**, i es veu de seguida (un terç de segon). «Només el que és
+  més lluny» (de partida) o «Lluny i a prop», i **Quant**. **Aplica** la deixa
+  feta (la foto nova passa a ser la foto; desfer la torna).
+- **De partida enfoca el davant** (la distància del 90% més a prop), que és
+  el que sol voler-se.
+- **El desenfocament va a capes** (`desenfocaProf`, quatre nivells, `blurF`
+  sobre números): cada nivell barreja només els punts que s'han de desenfocar
+  almenys tant (la resta hi pesen el 3%), com el difuminat sense aura del Fons;
+  si no, el que és enfocat deixaria una aura del seu color al fons. Cada punt
+  agafa el nivell que li toca (barrejant els dos del costat).
+- **Amb «Lluny i a prop», les franges enfocades primes s'omplen**: entre una
+  cosa de davant i el fons el mapa passa per força per la distància enfocada,
+  i quedava una vora prima nítida al voltant del que era desenfocat (es va
+  veure amb la foto de les gorres).
+- **Es calcula a 1.600 punts com a molt** i es posa damunt de la foto sencera
+  amb la quantitat de desenfocament com a transparència: el que és enfocat
+  queda amb tota la nitidesa de la foto.
+- **La targeta s'amaga sola quan la foto canvia** (`estatProf` des de
+  `buildBase`, als dos camins: el de la foto sense girs, que acaba abans, també;
+  al principi només hi era a l'altre i desfer no l'amagava).
+- No entra a «Arregla-la»: és un efecte, i s'ha de dir on enfoca.
+- `document.documentElement.dataset.profFocus` diu la distància on enfoca
+  (per a la prova).
+
 ## La Cambra Fosca: treure el fons
 
 L'usuari ho va triar d'una llista de millores. És la targeta **Fons** de la pestanya ✦ IA: deixa
@@ -1437,7 +1517,7 @@ Les mateixes que al repositori dels jocs, i ja ens han mossegat allà:
 `node prova.mjs` (cal Playwright; al contenidor és a
 `/opt/node22/lib/node_modules/playwright`). **La sencera triga uns 25
 minuts; per provar només unes parts, `node prova.mjs cares fons`** (les parts:
-retall, tampo, arregla, amplia, esborra, sd, allarga, ratllades, cares, fons, antiga,
+retall, tampo, arregla, amplia, esborra, sd, allarga, ampliacares, prof, ratllades, cares, fons, antiga,
 auto, baixades, enganxa, color, cloudflare, soroll, paper, extres, continua, app,
 revisio, visites; la portada i el bàsic de
 la Cambra Fosca es proven sempre). Abans de desar un canvi, la sencera. En una còpia nova del repositori,
@@ -1589,6 +1669,26 @@ pàgines amb un navegador de debò i comprova:
   dalt i per l'esquerra, amb la foto d'abans al seu lloc; que amb Stable
   Diffusion (4 passos) la barra digui per quin pas va i passi el mateix; i
   que a 320 px les caselles hi càpiguen;
+- **ampliar i arreglar les cares** (`ampliacares`, també serveix el
+  repositori ella mateixa): que «Arregla també les cares» sigui marcat de
+  partida i ho expliqui; que ampliant un paisatge només s'amplii i no es baixi
+  CodeFormer (només la IA que busca les cares); que ampliant una foto petita
+  amb una cara borrosa, després de l'ampliació s'arregli la cara i el «✓
+  Feta» ho digui; i que desmarcat no ho faci. A la part `auto`, que dins
+  d'«Arregla-la» les cares només s'arreglin una vegada. Es va comprovar que
+  falla mirant les cares només a la foto ja ampliada;
+- **desenfocar per distància** (`prof`, també serveix el repositori ella
+  mateixa), sobre un terra d'escacs en perspectiva sota el cel (la IA hi veu
+  el cel lluny i el terra de sota a prop): que abans de calcular no hi hagi
+  els controls i digui quant es baixa; que calculant es baixi una vegada, a la
+  memòria només hi hagi aquesta IA i surti la vista prèvia; que de partida el
+  davant quedi nítid i el fons desenfocat; que surti a l'historial i desfer ho
+  torni; que després de desfer s'amaguin els controls (el mapa era d'una altra
+  foto); que tocant lluny amb «Lluny i a prop» el fons quedi nítid i el davant
+  desenfocat; que «Quant» al màxim desenfoqui més que al mínim; i que hi càpiga
+  a 320 px. La nitidesa es mira sumant els salts d'un punt al del costat **al
+  quadrat**: sumats tal com són, una vora gran i neta desenfocada suma igual.
+  Es va comprovar que falla desenfocant el davant en lloc del fons;
 - **trobar i esborrar ratllades** (també serveix el repositori ella mateixa):
   sobre una foto vella feta a mida (sepia, muntanyes, una casa, gra) amb tres
   ratllades clares i un plec, que la IA en marqui almenys el 70% i no marqui

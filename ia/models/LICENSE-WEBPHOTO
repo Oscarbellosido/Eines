@@ -1,0 +1,11 @@
+4xNomosWebPhoto_esrgan
+Copyright (c) 2024 Philip Hofmann (Phhofm)
+https://github.com/Phhofm/models/releases/tag/4xNomosWebPhoto_esrgan
+
+Llicència: Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Canvis: els pesos (4xNomosWebPhoto_esrgan.safetensors) s'han passat a ONNX
+amb ia/conversio/fes_webphoto.py, amb els noms de les capes de Real-ESRGAN,
+sense canviar cap número. Es fa servir per ampliar fotos al mode Ordinador de
+La Cambra Fosca.

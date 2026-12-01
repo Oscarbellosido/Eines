@@ -24,7 +24,7 @@ Llicència **BSD de 3 clàusules**: és a `models/LICENSE`, tal com la publiquen
 | Fitxer | Model original | Per a què |
 |---|---|---|
 | `realesr-general-x4v3-v2.onnx` | `realesr-general-x4v3.pth` (versió v0.2.5.0) | el mode **Mòbil**: lleuger, 1,2 milions de paràmetres |
-| `realesrgan-x4plus.onnx` | `RealESRGAN_x4plus.pth` (versió v0.1.0) | el mode **Ordinador**: el de més qualitat, 16,7 milions |
+| `realesrgan-x4plus.onnx` | `RealESRGAN_x4plus.pth` (versió v0.1.0) | el mode **Ordinador** fins al desembre del 2026 (ara, `nomos-webphoto-x4.onnx`, a sota) |
 
 Els originals, baixats de la pàgina de versions del projecte, tenien aquestes
 empremtes (SHA-256):
@@ -53,6 +53,52 @@ amb aquesta empremta:
 L'entrada són quatre canals de 512 × 512: la màscara menys 0,5 (1 = es queda,
 0 = s'esborra) i la foto de −1 a 1 amb el forat a zero. La sortida, la foto
 sencera de −1 a 1 (només se n'agafa el forat).
+
+### `models/nomos-webphoto-x4.onnx` — ampliar al mode Ordinador
+
+És **4xNomosWebPhoto_esrgan**, de Philip Hofmann («Phhofm»),
+https://github.com/Phhofm/models/releases/tag/4xNomosWebPhoto_esrgan, amb
+llicència **CC BY 4.0** (`models/LICENSE-WEBPHOTO`): es pot fer servir i
+modificar dient-ne l'autor. La mateixa xarxa que RealESRGAN_x4plus (RRDBNet,
+16,7 milions de números), entrenada per a fotos de web i de mòbil (JPEG,
+borroses, amb soroll).
+
+```
+2f49c3065db8...  4xNomosWebPhoto_esrgan.safetensors   (el principi del sha256, el que dona OpenModelDB)
+e29f473727ee...  4xNomosWebPhoto_esrgan_fp32_opset17.onnx   (el del mateix autor, per comparar)
+```
+
+**Canvis** (`conversio/fes_webphoto.py`): els pesos porten els noms de
+l'ESRGAN antic (model.0, model.1.sub.N.RDBr...) i se'ls posa els de
+Real-ESRGAN, i es munta la xarxa amb el constructor de sempre
+(`fes_onnx.gran`), en 32 bits (els originals són de mitja precisió: no canvia
+cap número). Comparat amb l'ONNX de l'autor i retallant tots dos resultats
+entre 0 i 1, idèntics. Entrada i sortida com l'altre: RGB de 0 a 1, ×4.
+
+### `models/profunditat-q8.onnx` — desenfocar per distància
+
+És **Depth Anything V2 Small**, de Lihe Yang i altres (HKU i TikTok),
+https://github.com/DepthAnything/Depth-Anything-V2. **La versió Small és
+Apache 2.0** (`models/LICENSE-PROFUNDITAT`); la Base i la Large només són per
+a ús no comercial. Diu de cada punt de la foto si és a prop o lluny.
+
+Es parteix de la conversió a ONNX de onnx-community (la de transformers.js):
+
+```
+afb6a5c28f3b6bf1...  onnx/model.onnx   (https://huggingface.co/onnx-community/depth-anything-v2-small)
+3152477ce0d8d697...  model.safetensors (https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf, per comparar)
+```
+
+Comparats amb els oficials, tots els pesos hi són: la conversió junta en una
+sola matriu les tres de l'atenció (q, k i v) i desa girades les posicions dels
+trossos; només no hi ha el `mask_token` i la primera capa de fusió del cap, que
+el model no fa servir per calcular.
+
+**Canvis** (`conversio/fes_profunditat.py`): una sola foto alhora, es calcula
+d'avançada el que no depèn de la foto, i els pesos grossos es desen amb 8 bits
+(de 99 MB a 24; la distància surt amb una correlació de 0,9999 amb la de 32
+bits). Entrada `pixel_values` [1,3,H,W] (H i W múltiples de 14, normalitzada
+com ImageNet), sortida `predicted_depth` [1,H,W] (més gran = més a prop).
 
 ### `models/lama-512.onnx.1` i `.2` — esborrar coses al mode Ordinador
 

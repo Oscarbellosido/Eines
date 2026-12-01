@@ -945,6 +945,7 @@ function buildBase(){
   if(!S.rot && !S.flipH && !S.flipV && !S.crop){
     baseCanvas=S.src; baseCtx=null;
     renderPaint();
+    estatProf();       // (com a sota)
     return;
   }
   const o=orientedSize();
@@ -964,6 +965,8 @@ function buildBase(){
   }
   baseCanvas=out; baseCtx=null;
   renderPaint();
+  // la targeta de les distàncies, que el mapa només val per a la foto d'ara
+  estatProf();
 }
 /* La capa de pintura i l'esborrany de cada pinzellada fan la mida de la foto,
    però només calen si s'hi ha pintat alguna cosa: es fan quan calen i es
@@ -3546,8 +3549,11 @@ const IA={
     // macPx: multiplicacions per píxel d'entrada, per saber a quina velocitat ha anat
     mobil:{ fitxer:'models/realesr-general-x4v3-v2.onnx', mb:4.9, nom:'Mòbil', model:'lleuger',
             desc:'Model lleuger. Va ràpid i serveix a qualsevol aparell.', tros:{gpu:192,cpu:128}, maxMP:16, macPx:1.25e6 },
-    ordinador:{ fitxer:'models/realesrgan-x4plus.onnx', mb:66.9, nom:'Ordinador', model:'gran',
-            desc:'Model gran: més qualitat, però més lent i amb més memòria.', tros:{gpu:128,cpu:96}, maxMP:64, macPx:1.79e7 },
+    // el gran és 4xNomosWebPhoto (Philip Hofmann, CC BY 4.0): la mateixa xarxa
+    // que el RealESRGAN_x4plus d'abans, entrenada per a fotos de debò (JPEG,
+    // borroses, amb soroll); més nítid i igual de ràpid (fes_webphoto.py)
+    ordinador:{ fitxer:'models/nomos-webphoto-x4.onnx', mb:63.8, nom:'Ordinador', model:'gran',
+            desc:'Model gran, fet a posta per a fotos (4xNomosWebPhoto, de Philip Hofmann, CC BY 4.0): més nítid, però més lent i amb més memòria.', tros:{gpu:128,cpu:96}, maxMP:64, macPx:1.79e7 },
   },
   motors:{
     gpu:{ script:'ort/ort.webgpu.min.js', wasm:'ort/ort-wasm-simd-threaded.asyncify.wasm', mb:28.7 },
@@ -3555,6 +3561,7 @@ const IA={
   },
   mode:null, factor:4,
   factorTriat:false,      // si l'ha triat la persona, no es canvia sol (abans passava a ×2 sense dir res)
+  ampliaCares:true,       // en ampliar, arreglar també les cares que quedin toves (fesAmplia)
   motor:null,             // 'gpu' si l'aparell pot fer servir la gràfica, 'cpu' si no; null mentre es mira
   carregat:null, sessio:null, sessioDe:null,
   treballant:false, atura:false,
@@ -3602,6 +3609,11 @@ const IA={
   // «Posa color»: DDColor, que posa color a les fotos en blanc i negre. Fa
   // 237 MB i va en tres trossos. El mateix model als dos modes: al mòbil
   // treballa a 256 punts (més ràpid) i a l'ordinador a 384, on encerta més.
+  // «Desenfoca per distància»: Depth Anything V2 Small (Apache 2.0), amb els
+  // pesos en 8 bits, diu de cada punt si és a prop o lluny. Mida de la foto que
+  // mira (el costat llarg, múltiple de 14): 518 al Mòbil, 770 a l'Ordinador.
+  prof:{ fitxer:'models/profunditat-q8.onnx', mb:24.2, N:{mobil:518,ordinador:770}, sessio:null, motorReal:null,
+         mapa:null, focus:null, quant:50, costat:'lluny' },
   color:{ parts:['models/color.onnx.1','models/color.onnx.2','models/color.onnx.3'], mb:236.7,
           N:{mobil:256, ordinador:384}, sessio:null, motorReal:null, forca:1, fet:null, teColor:null },
   // «Treu el fons»: U²-Net petit al mòbil, BiRefNet a l'ordinador (el mateix
@@ -3650,7 +3662,9 @@ async function miraBaixats(){
   try{ await c.delete(urlIA('models/realesr-general-x4v3.onnx')); }catch(e){}
   // l'IS-Net, que feia el fons al mode Ordinador abans del BiRefNet (86 MB)
   try{ await c.delete(urlIA('models/isnet-fp16.onnx')); }catch(e){}
-  const fitxers=[IA.models.mobil.fitxer, IA.models.ordinador.fitxer, IA.treu.fitxer, ...IA.treu.lama.parts, ...fitxersSD(), IA.sam.mira, IA.sam.toca, IA.ratllades.fitxer, IA.nitida.fitxer, IA.cares.troba, ...IA.cares.models.codeformer.parts, ...IA.cares.models.gfpgan.parts, ...IA.color.parts, IA.fons.models.mobil.fitxer, ...IA.fons.models.ordinador.parts, IA.motors.gpu.wasm, IA.motors.cpu.wasm];
+  // el RealESRGAN_x4plus, que ampliava al mode Ordinador abans del WebPhoto (67 MB)
+  try{ await c.delete(urlIA('models/realesrgan-x4plus.onnx')); }catch(e){}
+  const fitxers=[IA.models.mobil.fitxer, IA.models.ordinador.fitxer, IA.treu.fitxer, ...IA.treu.lama.parts, ...fitxersSD(), IA.sam.mira, IA.sam.toca, IA.ratllades.fitxer, IA.nitida.fitxer, IA.cares.troba, ...IA.cares.models.codeformer.parts, ...IA.cares.models.gfpgan.parts, ...IA.color.parts, IA.fons.models.mobil.fitxer, ...IA.fons.models.ordinador.parts, IA.prof.fitxer, IA.motors.gpu.wasm, IA.motors.cpu.wasm];
   for(const f of fitxers){ try{ IA.baixats[f]=!!(await c.match(urlIA(f))); }catch(e){} }
 }
 /* Baixa un fitxer gros una sola vegada: després el treu de la memòria del
@@ -3712,6 +3726,7 @@ const LLOCS_IA=[   // [grup, on és, la clau, què més s'ha de buidar]
   ['cares',    ()=>IA.cares,     'sArregla', 'sArreglaDe'],
   ['color',    ()=>IA.color,     'sessio'],
   ['fons',     ()=>IA.fons,      'sessio',   'sessioDe'],
+  ['prof',     ()=>IA.prof,      'sessio'],
 ];
 async function deixaAnar(on, clau, mes){
   const ses=on[clau]; if(!ses) return;
@@ -3954,7 +3969,7 @@ function pintaAmplia(){
     pane.appendChild(ok);
   }
   const g1=el('div','grp');
-  g1.appendChild(el('div','tiny','Fa la foto més gran i s\'inventa el detall que hi falta, com Upscayl. Va molt bé amb fotos petites o borroses; el que s\'ha perdut del tot no ho recupera. Amb el mode '+md.nom+': '+md.desc.toLowerCase().replace(/\.$/,'')+' ('+mb(md.mb)+').'));
+  g1.appendChild(el('div','tiny','Fa la foto més gran i s\'inventa el detall que hi falta, com Upscayl. Va molt bé amb fotos petites o borroses; el que s\'ha perdut del tot no ho recupera. Amb el mode '+md.nom+': '+md.desc[0].toLowerCase()+md.desc.slice(1).replace(/\.$/,'')+' ('+mb(md.mb)+').'));
   pane.appendChild(g1);
 
   const g3=el('div','grp'); g3.appendChild(el('h4',null,'Quant més gran'));
@@ -3969,6 +3984,15 @@ function pintaAmplia(){
   g3.appendChild(el('div','ia-res'+(cap?'':' ia-mal'),
     baseCanvas.width+' × '+baseCanvas.height+' → '+res.w+' × '+res.h+' px'));
   g3.appendChild(el('div','tiny','Per fer-la d\'una mida justa (en mil·límetres, per imprimir), la pestanya Mida.'));
+  // després d'ampliar, les cares (CodeFormer o GFPGAN, la de la targeta Cares)
+  const cc=el('button','chip','✦ Arregla també les cares'); cc.type='button'; cc.id='iaAmpCares';
+  cc.setAttribute('aria-pressed',IA.ampliaCares?'true':'false');
+  cc.style.marginTop='8px';
+  cc.onclick=()=>{ IA.ampliaCares=!IA.ampliaCares; pintaAmplia(); };
+  g3.appendChild(cc);
+  g3.appendChild(el('div','tiny',IA.ampliaCares
+    ? 'En ampliar, les cares sovint queden com de cera. Després es busquen i, si n\'hi ha cap de tova, s\'arregla amb '+IA.cares.models[IA.cares.quin].nom+' (la de la targeta Cares'+((IA.baixats[IA.cares.troba]&&IA.cares.models[IA.cares.quin].parts.every(f=>IA.baixats[f]))?'':'; la primera vegada es baixa, només si cal')+').'
+    : 'Les cares es queden com les deixi l\'ampliació.'));
   if(!cap){
     // Quan no hi cap, es diu per què, segons el cas. Abans sortia sempre el
     // mateix («faria tants megapíxels, retalla»), i amb una foto de 50
@@ -4087,6 +4111,7 @@ async function fesAmplia(){
   hideTextEdit();
   IA.treballant=true; IA.atura=false; IA.error=null;
   const f=pla.fm, md=IA.models[IA.mode], src=baseCanvas, t0=performance.now();
+  let feta=false;
   const desti=pla.mida ? textObjectiu(pla) : null;
   const midaAbans=src.width+' × '+src.height;
   mantenEncesa();
@@ -4142,12 +4167,13 @@ async function fesAmplia(){
     const segons=(performance.now()-tInici)/1000;
     const gflops=trossos>1&&segons>0 ? round(2*md.macPx*iw*ih*(trossos-1)/segons/1e9) : null;
     const amb=IA.motorReal==='gpu'?'amb la gràfica':'amb el processador';
-    IA.fet={ src:S.src,
+    IA.fet={ src:S.src, factor:k,
       text:(desti ? 'Ampliada a '+desti+(pla.o.unitat==='px'?'':' (a '+pla.o.ppp+' ppp)') : 'Ampliada ×'+f)+' amb el model '+md.model+', '+amb+', en '+temps+': de '+midaAbans+' a '+out.width+' × '+out.height+' px. Ara desa-la amb el botó <b>Desa</b>.',
       detalls:'Detalls per a qui ho hagi de revisar: '+quinNavegador()+' · '+(IA.motorReal==='gpu'?'gràfica':'processador'+(IA.fils>1?', '+IA.fils+' fils':'')+(IA.errorGPU?' (la gràfica no ha arrencat)':''))+
               (gflops!=null?' · '+gflops+' GFLOP/s':'')+' · '+trossos+' trossos de '+iw+' × '+ih };
     say('Ampliada a '+out.width+' × '+out.height+' px en '+temps+'.');
     titolFet('✓ Ampliada · '+TITOL);
+    feta=true;
   }catch(e){
     const msg=IA.ultimError=String(e&&e.message||e);
     document.title=TITOL;
@@ -4160,6 +4186,17 @@ async function fesAmplia(){
     amagaVel(); $('#velPregunta').hidden=true; $('#velAtura').hidden=false;
     pintaAmplia();
     if($('#pane-mida').classList.contains('on')) pintaMidaFoto();
+  }
+  // En ampliar, les cares sovint queden com de cera: si s'ha triat (de
+  // partida, sí), després es busquen i s'arreglen les que ho necessiten. A
+  // «Arregla-la» (IA.cadena) no, que les cares ja s'han arreglat abans.
+  if(feta && IA.ampliaCares && !IA.cadena){
+    const r=await arreglaCares({ despresAmplia:true, factor:IA.fet ? IA.fet.factor : 1 });
+    if(r && IA.fet && IA.fet.src!==S.src){       // la foto ara és la de les cares arreglades
+      IA.fet.src=S.src;
+      IA.fet.text=IA.fet.text.replace(' Ara desa-la',' I després '+(r===1?'s\'ha arreglat la cara':'s\'han arreglat '+r+' cares')+' (amb '+IA.cares.models[IA.cares.quin].nom+'). Ara desa-la');
+      pintaAmplia();
+    }
   }
 }
 
@@ -4706,6 +4743,7 @@ const TARGETES=[
   ['cares','Cares','Torna nítides les cares borroses o malmeses.'],
   ['color','Color','Posa color a les fotos en blanc i negre.'],
   ['fons','Fons','El treu, o el fa blanc, d\'un color o difuminat.'],
+  ['prof','Desenfoca per distància','Desenfoca el que és lluny, com una càmera bona.'],
   ['amp','Amplia','La fa 2 o 4 vegades més gran, guanyant detall.'],
 ];
 IA.targeta=null;
@@ -4785,6 +4823,8 @@ function construeixIA(){
   eb.style.cssText='width:100%;justify-content:center;height:34px;margin-top:6px';
   eb.onclick=()=>{ setTool('treu'); veuFoto(); say('Pinta de vermell el que vulguis treure i prem «Esborra-ho».'); };
   ce.append(et,eb);
+  // desenfocar per distància
+  construeixProf($('#iaCos-prof'));
   // les cares
   const cc=$('#iaCos-cares');
   cc.appendChild(el('div','tiny','Troba les cares de la foto i les torna nítides, cadascuna al seu lloc. Per a les persones que no es veuen bé d\'una foto vella o espatllada.'));
@@ -4866,6 +4906,7 @@ const BAIXABLES=()=>[
   ['Color',IA.color.parts,IA.color.mb],
   ['Fons · Mòbil',[IA.fons.models.mobil.fitxer],IA.fons.models.mobil.mb],
   ['Fons · Ordinador',IA.fons.models.ordinador.parts,IA.fons.models.ordinador.mb],
+  ['Desenfoca per distància',[IA.prof.fitxer],IA.prof.mb],
   ['Amplia · Mòbil (i «Està borrosa»)',[IA.models.mobil.fitxer],IA.models.mobil.mb],
   ['Amplia · Ordinador',[IA.models.ordinador.fitxer],IA.models.ordinador.mb],
 ];
@@ -4928,7 +4969,7 @@ function pintaIA(){
     $('#iaTarg-'+k).classList.toggle('obert',obert);
     $('#iaCap-'+k).setAttribute('aria-expanded',obert?'true':'false');
   }
-  pintaAmplia(); pintaFons(); estatCares(); estatRatllades(); estatColor(); estatNitida(); estatTreu(); estatAntiga();
+  pintaAmplia(); pintaFons(); estatCares(); estatRatllades(); estatColor(); estatNitida(); estatTreu(); estatAntiga(); estatProf();
   pintaBaixades();
 }
 // al mòbil, les opcions queden sota la foto: per pintar-hi, s'hi torna
@@ -5375,7 +5416,8 @@ async function arreglaUnaCara(feina, cara, forca, fidel, toFoto){
   ox.drawImage(fc,0,0);
   ox.restore();
 }
-async function arreglaCares(){
+async function arreglaCares(op){
+  const despres=!!(op && op.despresAmplia);      // després d'ampliar: en silenci si no n'hi ha cap
   if(IA.treballant || !baseCanvas) return;
   if(IA.motor==null){ say('Un moment: encara s\'està mirant què pot fer servir aquest aparell.'); return; }
   cancelaEndreca(); if(cropOn){ endCrop(false); setTool('move'); } hideTextEdit();
@@ -5390,9 +5432,19 @@ async function arreglaCares(){
     await preparaMotor(progres);
     await preparaSessioCares(progres, true);
     if(IA.atura) throw new Error('aturat');
-    vel('Buscant cares…',0,'');
+    vel(despres?'Buscant cares a la foto ampliada…':'Buscant cares…',0,'');
     let cares=await trobaCares(baseCanvas);
-    if(!cares.length){ say('No he trobat cap cara prou clara. Va millor amb cares de cara, no de perfil, i que no siguin molt petites.'); return; }
+    if(!cares.length){ if(!despres) say('No he trobat cap cara prou clara. Va millor amb cares de cara, no de perfil, i que no siguin molt petites.'); return 0; }
+    // Després d'ampliar: les que a la foto d'abans eren petites (menys de 100
+    // punts entre els ulls: l'ampliació se les ha hagut d'inventar) i les que
+    // hagin quedat toves. Una cara gran i nítida ja d'abans es queda com és.
+    // (Mirant-les només ja ampliades, com fa «Arregla-la», semblaven grosses
+    // i nítides, i una cara petita i borrosa ampliada no s'arreglava mai.)
+    if(despres){
+      const k=op.factor||1;
+      cares=cares.filter(c=>{ const [p0,p1]=c.punts; return Math.hypot(p0[0]-p1[0],p0[1]-p1[1])/k<100 || caraCal(baseCanvas,c,false); });
+      if(!cares.length) return 0;
+    }
     // «Arregla-la tota»: només les que ho necessiten (una cara gran i nítida es queda com és)
     if(IA.auto){
       const totes=cares.length;
@@ -5419,11 +5471,12 @@ async function arreglaCares(){
     if(r){ r.hidden=false; r.textContent='✓ '+(cares.length===1?'Una cara arreglada':cares.length+' cares arreglades')+' en '+temps+', '+(IA.cares.motorReal==='gpu'?'amb la gràfica':'amb el processador')+
       (cf ? '. Si queda massa inventada, desfés-ho i mou el control cap a «Més semblant»; si encara és borrosa, cap a «Més nítida».'
           : '. Si queda massa perfecta, desfés-ho i prova «Suau».'); }
-    say((cares.length===1?'Una cara arreglada':cares.length+' cares arreglades')+' en '+temps+'.');
+    say((despres?'Ampliada, i ':'')+(cares.length===1?(despres?'una cara arreglada':'Una cara arreglada'):cares.length+' cares arreglades')+' en '+temps+'.');
+    return cares.length;
   }catch(e){
     const msg=IA.ultimError=String(e&&e.message||e);
-    if(msg==='aturat') say('Aturat. La foto és com era.');
-    else { say('No s\'han pogut arreglar les cares: '+msg+'.'); console.warn('Cares:',e); }
+    if(msg==='aturat') say(despres?'Ampliada; les cares, no (aturat).':'Aturat. La foto és com era.');
+    else { say((despres?'Ampliada, però no s\'han pogut arreglar les cares: ':'No s\'han pogut arreglar les cares: ')+msg+'.'); console.warn('Cares:',e); }
   }finally{
     IA.treballant=false; IA.atura=false;
     try{ if(bloqueigPantalla) await bloqueigPantalla.release(); }catch(e){}
@@ -5794,6 +5847,230 @@ async function posaColor(){
    Mateix motor que ampliar i esborrar; la foto no surt de l'aparell.
 =================================================================== */
 const DARRERE=[['transparent','Transparent'],['blanc','Blanc'],['color','Un color'],['difuminat','Difuminat'],['foto','Una foto']];
+/* ===================================================================
+   16k. desenfocar per distància (Depth Anything V2 Small)
+   L'usuari ho va triar d'una llista: el difuminat del Fons ho difumina tot
+   igual i només va bé si hi ha algú al davant. Aquí una IA diu de cada punt
+   si és a prop o lluny (IA.prof.mapa, de 0 lluny a 1 a prop), i el que és
+   més lluny del que s'ha triat (o també el que és més a prop) es desenfoca
+   més com més lluny és, com amb una càmera bona.
+   - La IA mira la foto una vegada (menys d'un segon) i el mapa es guarda
+     mentre la foto és aquella (clauProf). Després, tocant la vista prèvia
+     de la targeta es tria on enfoca, i es veu de seguida com quedarà.
+   - El desenfocament es fa a capes (desenfocaProf): quatre nivells, cadascun
+     barrejant només els punts que s'han de desenfocar almenys tant (els
+     altres hi pesen molt poc), que si no la persona enfocada deixaria una
+     aura del seu color al fons. Cada punt agafa el nivell que li toca.
+   - Es calcula com a molt a 1.600 punts i es posa damunt de la foto sencera
+     amb la quantitat de desenfocament com a transparència: el que és enfocat
+     queda amb tota la nitidesa de la foto.
+=================================================================== */
+const PROF_MITJANA=[0.485,0.456,0.406], PROF_DESV=[0.229,0.224,0.225], PROF_NIVELLS=4;
+const clauProf=()=>[S.rot,S.flipH,S.flipV,JSON.stringify(S.crop||null),baseCanvas?baseCanvas.width+'x'+baseCanvas.height:''].join('|');
+const profVal=()=>{ const M=IA.prof.mapa; return !!(M && M.src===S.src && M.clau===clauProf()); };
+async function preparaSessioProf(progres){
+  const P=IA.prof;
+  await nomesIA('prof');
+  if(!P.sessio){
+    const bytes=await baixaIA(P.fitxer,(a,t)=>progres('la IA de les distàncies',a,t||P.mb*1048576));
+    progres('preparant el model',0,0);
+    const r=await creaSessio(bytes); P.sessio=r.sessio; P.motorReal=r.motorReal;
+  }
+  apuntaVives();
+  return P.sessio;
+}
+async function calculaProf(){
+  if(IA.treballant || !baseCanvas) return;
+  if(IA.motor==null){ say('Un moment: encara s\'està mirant què pot fer servir aquest aparell.'); return; }
+  cancelaEndreca(); if(cropOn){ endCrop(false); setTool('move'); } hideTextEdit();
+  IA.treballant=true; IA.atura=false; estatProf();
+  const t0=performance.now(); mantenEncesa();
+  try{
+    const progres=(que,a,t)=>{
+      if(IA.atura) throw new Error('aturat');
+      vel(t ? 'Baixant '+que+'…' : 'Preparant la IA…', t ? a/t : 0, t ? mb(a/1048576)+' de '+mb(t/1048576)+' · només la primera vegada' : 'Només la primera vegada.');
+    };
+    vel('Preparant…',0,'');
+    await preparaMotor(progres);
+    const s=await preparaSessioProf(progres);
+    if(IA.atura) throw new Error('aturat');
+    vel('Mirant les distàncies…',1,IA.prof.motorReal==='gpu'?'Amb la gràfica.':'Amb el processador.');
+    const W=baseCanvas.width, H=baseCanvas.height, L=IA.prof.N[IA.mode]||518, k=L/Math.max(W,H);
+    const w=Math.max(14,round(W*k/14)*14), h=Math.max(14,round(H*k/14)*14);
+    const c=mkCanvas(w,h), x=c.getContext('2d',{willReadFrequently:true});
+    x.imageSmoothingQuality='high'; x.drawImage(baseCanvas,0,0,w,h);
+    const d=x.getImageData(0,0,w,h).data, P=w*h, e=new Float32Array(3*P);
+    for(let i=0,j=0;i<P;i++,j+=4) for(let ch=0;ch<3;ch++) e[ch*P+i]=(d[j+ch]/255-PROF_MITJANA[ch])/PROF_DESV[ch];
+    const r=await s.run({[s.inputNames[0]]: new ort.Tensor('float32',e,[1,3,h,w])});
+    const so=r[s.outputNames[0]], dims=so.dims, mh=dims[dims.length-2], mw=dims[dims.length-1];
+    const v=Float32Array.from(so.data);
+    if(so.dispose) so.dispose();
+    // de 0 (lluny) a 1 (a prop), sense fer cas dels punts més extrems
+    const ord=Float32Array.from(v).sort(), lo=ord[Math.floor(ord.length*0.01)], hi=ord[Math.floor(ord.length*0.99)]||lo+1;
+    for(let i=0;i<v.length;i++) v[i]=Math.min(1,Math.max(0,(v[i]-lo)/Math.max(1e-6,hi-lo)));
+    IA.prof.mapa={ src:S.src, clau:clauProf(), w:mw, h:mh, d:v };
+    // de partida enfoca el que és a prop (el davant de la foto)
+    const ord2=Float32Array.from(v).sort();
+    IA.prof.focus={ df:ord2[Math.floor(ord2.length*0.9)], x:null, y:null };
+    document.documentElement.dataset.profFocus=IA.prof.focus.df.toFixed(2);
+    say('Distàncies trobades en '+minuts((performance.now()-t0)/1000)+'. Toca la vista prèvia on vols que quedi enfocat.');
+  }catch(e){
+    const msg=IA.ultimError=String(e&&e.message||e);
+    if(msg==='aturat') say('Aturat.');
+    else { say('No s\'han pogut calcular les distàncies: '+msg+'.'); console.warn('Profunditat:',e); }
+  }finally{
+    IA.treballant=false; IA.atura=false;
+    try{ if(bloqueigPantalla) await bloqueigPantalla.release(); }catch(e){}
+    bloqueigPantalla=null;
+    amagaVel(); estatProf();
+  }
+}
+// la distància (de 0 a 1) en un punt de la foto, de 0 a 1 en cada costat
+function profEn(u,v){
+  const M=IA.prof.mapa, x=Math.min(M.w-1,Math.max(0,u*M.w-0.5)), y=Math.min(M.h-1,Math.max(0,v*M.h-0.5));
+  const x0=Math.floor(x), y0=Math.floor(y), x1=Math.min(M.w-1,x0+1), y1=Math.min(M.h-1,y0+1), fx=x-x0, fy=y-y0, d=M.d;
+  return (d[y0*M.w+x0]*(1-fx)+d[y0*M.w+x1]*fx)*(1-fy)+(d[y1*M.w+x0]*(1-fx)+d[y1*M.w+x1]*fx)*fy;
+}
+// desenfocament de caixa, tres passades, sobre números (no sobre punts de 0 a 255)
+function blurF(a,w,h,r){
+  r=Math.round(r); if(r<1) return a;
+  let s=a, t=new Float32Array(a.length);
+  for(let p=0;p<3;p++){
+    for(let y=0;y<h;y++){ const o=y*w; let acc=0;
+      for(let x=-r;x<=r;x++) acc+=s[o+Math.min(w-1,Math.max(0,x))];
+      for(let x=0;x<w;x++){ t[o+x]=acc/(2*r+1); acc+=s[o+Math.min(w-1,x+r+1)]-s[o+Math.max(0,x-r)]; } }
+    const u=(s===a)?new Float32Array(a.length):s;
+    for(let x=0;x<w;x++){ let acc=0;
+      for(let y=-r;y<=r;y++) acc+=t[Math.min(h-1,Math.max(0,y))*w+x];
+      for(let y=0;y<h;y++){ u[y*w+x]=acc/(2*r+1); acc+=t[Math.min(h-1,y+r+1)*w+x]-t[Math.max(0,y-r)*w+x]; } }
+    s=u;
+  }
+  return s;
+}
+// la foto desenfocada segons la distància, com a molt de maxRes punts; amb
+// sencera, a la mida de la foto (el que és enfocat, amb tota la seva nitidesa)
+function desenfocaProf(src, maxRes, sencera){
+  const P=IA.prof, W=src.width, H=src.height, k=Math.min(1,maxRes/Math.max(W,H));
+  const w=Math.max(1,round(W*k)), h=Math.max(1,round(H*k)), n=w*h, K=PROF_NIVELLS;
+  const c=mkCanvas(w,h), x=c.getContext('2d',{willReadFrequently:true});
+  x.imageSmoothingQuality='high'; x.drawImage(src,0,0,w,h);
+  const im=x.getImageData(0,0,w,h), d=im.data;
+  const R=P.quant/100*0.03*Math.max(w,h), df=P.focus.df, a=new Float32Array(n);
+  for(let y=0,i=0;y<h;y++) for(let xx=0;xx<w;xx++,i++){
+    const dd=profEn((xx+0.5)/w,(y+0.5)/h), dif=P.costat==='lluny' ? Math.max(0,df-dd) : Math.abs(dd-df);
+    a[i]=Math.min(1,dif/0.35);
+  }
+  // Desenfocant lluny i a prop, entre una cosa de davant i el fons el mapa
+  // passa per força per la distància enfocada, i hi quedava una vora prima
+  // nítida (al voltant d'una gorra desenfocada). Les franges enfocades tan
+  // primes s'omplen amb el desenfocament del voltant.
+  if(P.costat==='tots'){
+    const r0=Math.max(2,0.006*Math.max(w,h)), b=blurF(Float32Array.from(a),w,h,r0);
+    for(let i=0;i<n;i++) if(b[i]>a[i]) a[i]=b[i];
+  }
+  const ch=[0,1,2].map(cn=>{ const v=new Float32Array(n); for(let i=0,j=cn;i<n;i++,j+=4) v[i]=d[j]; return v; });
+  const niv=[ch];
+  for(let lv=1;lv<=K;lv++){
+    const rk=R*lv/K, m=new Float32Array(n);
+    // només hi pesen de debò els punts que s'han de desenfocar almenys la meitat d'això
+    for(let i=0;i<n;i++) m[i]= a[i]*R>=rk*0.5 ? 1 : 0.03;
+    const den=blurF(m,w,h,rk);
+    niv.push(ch.map(v=>{ const q=new Float32Array(n); for(let i=0;i<n;i++) q[i]=v[i]*m[i]; const b=blurF(q,w,h,rk); for(let i=0;i<n;i++) b[i]/=den[i]||1; return b; }));
+  }
+  for(let i=0,j=0;i<n;i++,j+=4){
+    const f=a[i]*K, lo=Math.min(K,Math.floor(f)), hi=Math.min(K,lo+1), t=Math.min(1,f-lo);
+    for(let cn=0;cn<3;cn++) d[j+cn]=niv[lo][cn][i]*(1-t)+niv[hi][cn][i]*t;
+    d[j+3]= sencera && k<1 ? Math.round(Math.min(1,f)*255) : 255;
+  }
+  x.putImageData(im,0,0);
+  if(!sencera || k>=1) return c;
+  const out=mkCanvas(W,H), ox=out.getContext('2d');
+  ox.drawImage(src,0,0);
+  ox.imageSmoothingQuality='high'; ox.drawImage(c,0,0,W,H);
+  return out;
+}
+function construeixProf(cos){
+  if(!cos) return;
+  cos.appendChild(el('div','tiny','Una IA calcula a quina distància és cada cosa de la foto, i el que és més lluny del que triïs es desenfoca, com amb una càmera bona: com més lluny, més. Va bé amb paisatges, carrers, retrats i objectes.'));
+  const go=el('button','btn primary','✦ Calcula les distàncies'); go.type='button'; go.id='profGo';
+  go.style.cssText='width:100%;justify-content:center;height:36px;margin-top:8px'; go.onclick=calculaProf;
+  const info=el('div','tiny'); info.id='profInfo';
+  const ctl=el('div'); ctl.id='profCtl'; ctl.hidden=true;
+  const vista=document.createElement('canvas'); vista.id='profVista';
+  vista.style.cssText='width:100%;height:auto;display:block;margin-top:8px;border-radius:6px;cursor:crosshair;touch-action:manipulation';
+  vista.onclick=e=>{
+    if(!profVal()){ estatProf(); return; }
+    const b=vista.getBoundingClientRect(), u=(e.clientX-b.left)/b.width, v=(e.clientY-b.top)/b.height;
+    // la distància del punt tocat, de mitjana en un quadradet (que no depengui d'un sol punt)
+    let s2=0, nn=0; for(let dy=-2;dy<=2;dy++) for(let dx=-2;dx<=2;dx++){ s2+=profEn(u+dx*0.004,v+dy*0.004); nn++; }
+    IA.prof.focus={ df:s2/nn, x:u, y:v };
+    document.documentElement.dataset.profFocus=IA.prof.focus.df.toFixed(2);   // per a la prova
+    pintaProfVista();
+  };
+  const ajut=el('div','tiny','Toca la imatge on vols que quedi enfocat.'); ajut.id='profAjut';
+  const cs=el('div','chips'); cs.style.marginTop='8px';
+  [['lluny','Només el que és més lluny'],['tots','Lluny i a prop']].forEach(([v,lab])=>{
+    const b=el('button','chip',lab); b.type='button'; b.id='profC-'+v;
+    b.onclick=()=>{ IA.prof.costat=v; estatProf(); pintaProfVista(); };
+    cs.appendChild(b);
+  });
+  const fila=el('div','row'); fila.style.marginTop='8px';
+  const lb=el('label',null,'Quant'); lb.htmlFor='profQuant';
+  const val=el('span','val',String(IA.prof.quant)); val.id='profQuantVal';
+  const rg=document.createElement('input'); rg.type='range'; rg.min=10; rg.max=100; rg.value=IA.prof.quant; rg.id='profQuant';
+  let pend=false;
+  rg.oninput=()=>{ IA.prof.quant=+rg.value; val.textContent=rg.value;
+    if(!pend){ pend=true; requestAnimationFrame(()=>{ pend=false; pintaProfVista(); }); } };
+  fila.append(lb,val,rg);
+  const ap=el('button','btn primary','Aplica'); ap.type='button'; ap.id='profAplica';
+  ap.style.cssText='width:100%;justify-content:center;height:36px;margin-top:8px'; ap.onclick=aplicaProf;
+  ctl.append(vista, ajut, cs, fila, ap);
+  const res=el('div','ia-fet'); res.id='profRes'; res.hidden=true; res.style.margin='10px 0 0';
+  cos.append(go, info, ctl, res);
+}
+function pintaProfVista(){
+  const v=$('#profVista'); if(!v || !profVal() || !IA.prof.focus) return;
+  const c=desenfocaProf(baseCanvas,560,false);
+  v.width=c.width; v.height=c.height;
+  const x=v.getContext('2d'); x.drawImage(c,0,0);
+  const F=IA.prof.focus;
+  if(F.x!=null){          // on enfoca
+    x.strokeStyle='#fff'; x.lineWidth=2; x.beginPath(); x.arc(F.x*v.width,F.y*v.height,9,0,7); x.stroke();
+    x.strokeStyle='#e8a33d'; x.lineWidth=1; x.beginPath(); x.arc(F.x*v.width,F.y*v.height,9,0,7); x.stroke();
+  }
+}
+function estatProf(){
+  const go=$('#profGo'), info=$('#profInfo'), ctl=$('#profCtl'); if(!go||!info||!ctl) return;
+  const P=IA.prof, val=profVal();
+  go.disabled=IA.treballant || IA.motor==null || !baseCanvas;
+  go.classList.toggle('primary',!val);
+  go.textContent=val ? 'Torna a calcular les distàncies' : '✦ Calcula les distàncies';
+  const baixada=P.sessio || IA.baixats[P.fitxer];
+  info.textContent=(val?'':'La IA mira la foto una vegada (uns segons). ')+(baixada?'':'La primera vegada es baixa ('+mb(P.mb)+'). ')+'La foto no surt de l\'aparell.';
+  const abans=ctl.hidden;
+  ctl.hidden=!val;
+  for(const v of ['lluny','tots']){ const b=$('#profC-'+v); if(b) b.setAttribute('aria-pressed',P.costat===v?'true':'false'); }
+  $('#profAplica').disabled=!val || IA.treballant;
+  const r=$('#profRes'); if(r && P.fet!==S.src) r.hidden=true;
+  if(val && (abans || !$('#profVista').width)) pintaProfVista();
+}
+function aplicaProf(){
+  if(IA.treballant || !baseCanvas) return;
+  if(!profVal()){ estatProf(); say('La foto ha canviat: torna a calcular les distàncies.'); return; }
+  const t0=performance.now();
+  const nova=desenfocaProf(baseCanvas,1600,true);
+  S.src=nova; S.rot=0; S.flipH=false; S.flipV=false; S.crop=null;
+  buildBase(); scheduleRender();
+  // el mapa continua valent: la foto és la mateixa, només desenfocada
+  IA.prof.mapa.src=S.src; IA.prof.mapa.clau=clauProf();
+  push('Desenfoca per distància');
+  IA.prof.fet=S.src;
+  const r=$('#profRes');
+  if(r){ r.hidden=false; r.textContent='✓ Desenfocada en '+minuts((performance.now()-t0)/1000)+'. Si no t\'agrada, desfés-ho i toca un altre lloc o mou «Quant».'; }
+  say('Desenfocada per distància.');
+  estatProf();
+}
+
 function pintaFons(){
   const pane=$('#pane-fons'); if(!pane || !baseCanvas) return;
   const F=IA.fons, md=F.models[IA.mode];
