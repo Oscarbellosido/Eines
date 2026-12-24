@@ -4,7 +4,7 @@
 //
 // Cada canvi en un fitxer d'aquesta llista: pujar la versió, que si no l'app
 // instal·lada sense connexió seguiria servint la vella.
-const VERSIO='cambra-fosca-v31';
+const VERSIO='cambra-fosca-v32';
 const FITXERS = [
   'cambra-fosca.html',
   'cambra-fosca.webmanifest',
@@ -34,8 +34,8 @@ self.addEventListener('activate', e => {
 // dues capçaleres que GitHub no envia. Les hi posa aquest programa, a la
 // pàgina i a tot el que ve del mateix web (els fils del motor són fitxers
 // seus i també les han de portar). «credentialless»: el que ve d'altres webs
-// (les lletres, el comptador de visites) es demana sense galetes, i així no
-// cal que cap d'ells porti res d'especial. El Safari no l'entén: allà la
+// (les lletres de Google) es demana sense galetes, i així no cal que porti
+// res d'especial. El Safari no l'entén: allà la
 // pàgina no queda aïllada i la IA va amb un sol nucli, com abans.
 function aillat(res) {
   if (!res || res.status === 0 || res.type === 'opaque' || res.type === 'opaqueredirect') return res;

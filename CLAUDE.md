@@ -8,10 +8,9 @@ són les IA de La Cambra Fosca: el motor és a la carpeta `ia/` i els models, a
 
 - Publicat a: https://oscarbellosido.github.io/Eines/
 - **El que hi posa qui la fa servir no surt mai del seu aparell.** No hi ha
-  servidor ni enviaments. L'única cosa que surt és **el compte de visites**,
-  anònim i sense galetes (més avall, «Les visites»), que l'usuari va demanar.
-  Si algun dia cal afegir res més que hagi de sortir a fora, s'ha de preguntar
-  abans.
+  servidor ni enviaments, i **cap pàgina no carrega codi d'altres webs** (més
+  avall, «Les visites, que ja no es compten»). Si algun dia cal afegir res que
+  hagi de sortir a fora, s'ha de preguntar abans.
 - És el germà del repositori dels jocs (`Jocs`), amb les mateixes normes i les
   mateixes trampes ja apreses. Aquí no hi van jocs, i allà no hi van eines.
 
@@ -200,36 +199,25 @@ demanar a la plataforma (`claude.use('downloads')`). Es prova primer la
 plataforma i, si no hi és, l'enllaç de tota la vida. **Si es toca una de les
 dues bandes, s'ha de comprovar l'altra.**
 
-## Les visites
+## Les visites, que ja no es compten
 
-L'usuari va voler saber quanta gent hi entra, i va triar **Cloudflare Web
-Analytics** entre tres maneres (les baixades del Worker, aquesta, o un
-comptador propi com el dels jocs): es veu al tauler de Cloudflare (Analytics
-& Logs → Web Analytics), amb les visites de cada dia, les pàgines, els països
-i els aparells.
+El novembre del 2026 l'usuari va voler saber quanta gent hi entrava, i les tres
+pàgines les comptaven amb **Cloudflare Web Analytics**. **El desembre es va
+treure, i també ho va dir ell.** El comptador era un programa que es baixava
+d'una altra web cada vegada que s'obria una pàgina. Si algun dia pirategessin
+aquella web, el seu programa podria llegir tot el que les pàgines
+d'`oscarbellosido.github.io` desen al navegador, que és un sol calaix per a
+totes: les eines, els jocs i les altres apps.
 
-- **No fa servir galetes ni identifica ningú**, i per això no cal cap avís de
-  galetes. El que s'envia és quina pàgina s'obre i el tipus de navegador; mai
-  res del que s'hi fa, i les fotos menys que res. La portada, l'ajuda de la
-  Cambra Fosca i el resum de la Revisió ho diuen.
-- **Un trosset de codi al `<head>` de les tres pàgines** hi afegeix el
-  comptador (`static.cloudflareinsights.com/beacon.min.js`, amb el codi del
-  compte, que no és cap secret: és a la vista de tothom), **però només si la
-  pàgina és a `oscarbellosido.github.io`**: les proves, les còpies i qui
-  l'obri des d'un fitxer no compten. Sense connexió no compta (el
-  comptador no es baixa) i l'app funciona igual.
-- **Els jocs no hi són**, encara que siguin a la mateixa adreça: el comptador
-  només és on es posa.
-- **Els bloquejadors no deixen comptar**: el NetShield del Proton VPN, els
-  bloquejadors d'anuncis, Brave, el DNS privat amb AdGuard... L'usuari veia
-  0 visites (també a una altra web seva amb el mateix comptador) i era el
-  Proton VPN del mòbil. Per això la xifra sempre és una mica més baixa que la
-  real. Si algun dia s'hi vol comptar tothom, la manera és avisar el Worker
-  `eines-ia` (no és a cap llista de bloqueig), que només donaria el nombre de
-  visites al dia.
-- La prova fa veure que les pàgines són a la web de debò i mira que totes
-  tres demanin el comptador amb el codi bo, i que obertes des d'aquí no el
-  demanin.
+- **Cap pàgina no carrega codi d'altres webs**, i la prova ho mira (la part
+  `defora`). Si mai cal una llibreria, es copia aquí, com el motor de la IA.
+  Les lletres de Google sí que venen de fora, però no són codi: no poden
+  llegir res.
+- **Si es torna a voler saber quanta gent hi entra**, la manera és avisar el
+  Worker `eines-ia`, que és de l'usuari i no és a cap llista de bloqueig, i que
+  només donaria el nombre de visites al dia. El comptador de Cloudflare, a més,
+  es quedava curt: el paren el NetShield del Proton VPN, els bloquejadors
+  d'anuncis, el Brave i els DNS privats amb filtre.
 
 ## Els models, a Cloudflare
 
@@ -455,8 +443,8 @@ l'usuari va dir que es fes.
   amb fins a quatre** (`IA.fils`, a `preparaMotor`). Al contenidor, treure el
   fons amb el BiRefNet passa de 28 segons a 10.
 - **`credentialless`, no `require-corp`**: el que ve d'altres webs (les
-  lletres de Google, el comptador de visites) es demana sense galetes i no
-  cal que porti res d'especial. El full de les lletres porta `crossorigin`.
+  lletres de Google) es demana sense galetes i no cal que porti res
+  d'especial. El full de les lletres porta `crossorigin`.
   **El Safari no entén `credentialless`**: allà la pàgina no queda aïllada i
   la IA va amb un nucli, com abans.
 - **El programa es registra dues vegades**: per a la pàgina (`./cambra-fosca`)
@@ -1469,8 +1457,7 @@ el que cal arreglar, per ordre.
 - **El Chrome d'ara diu sempre «Android 10; K»**, sigui quina sigui la
   versió. La de debò es demana a part (`userAgentData`), i aquell 10 no es té
   en compte: si no, a tothom li sortiria que té un Android vell.
-- **Tot es desa en aquest mòbil i no s'envia res** (només el compte de visites
-  de la pàgina, anònim: «Les visites») (`revisio-actual`, i
+- **Tot es desa en aquest mòbil i no s'envia res** (`revisio-actual`, i
   `revisio-historial` amb la data i els tres números de cada revisió acabada,
   per comparar amb la del mes passat). L'única cosa que surt a fora és un
   enllaç a la revisió de seguretat de Google, que obre la persona tocant-lo, i
@@ -1519,7 +1506,7 @@ Les mateixes que al repositori dels jocs, i ja ens han mossegat allà:
 minuts; per provar només unes parts, `node prova.mjs cares fons`** (les parts:
 retall, tampo, arregla, amplia, esborra, sd, allarga, ampliacares, prof, ratllades, cares, fons, antiga,
 auto, baixades, enganxa, color, cloudflare, soroll, paper, extres, continua, app,
-revisio, visites; la portada i el bàsic de
+revisio, defora; la portada i el bàsic de
 la Cambra Fosca es proven sempre). Abans de desar un canvi, la sencera. En una còpia nova del repositori,
 abans cal `python ia/models_r2.py baixa` (els models no hi són). Obre les
 pàgines amb un navegador de debò i comprova:
@@ -1782,10 +1769,10 @@ pàgines amb un navegador de debò i comprova:
   comprovar que falla sense el segon registre. Es
   va comprovar que la prova falla amb una fitxa que l'obre com una pàgina
   normal, o sense la icona «maskable»;
-- **les visites**: fent veure que les pàgines són a la web de debò, que
-  totes tres demanin el comptador de Cloudflare amb el codi bo, i que
-  obertes des d'aquí no el demanin. Es va comprovar que falla si el compte
-  es fa a tot arreu;
+- **el codi, tot de casa**: fent veure que les pàgines són a la web de debò,
+  que cap de les tres no demani res a una altra web en obrir-se (tret de les
+  lletres de Google) ni tingui l'adreça de cap programa de fora. Es va
+  comprovar que falla amb el comptador de visites que hi havia;
 - **la Revisió**: que no vessi, i feta sencera amb el dit a 320 px: que el
   pedaç no deixi continuar sense data i jutgi bé una data bona i una de
   vella, que enrere torni on eres, que les tretze comprovacions arribin al
